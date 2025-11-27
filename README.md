@@ -1,3 +1,13 @@
+---
+title: "TDS LLM Grader"
+emoji: "🎓"
+colorFrom: "blue"
+colorTo: "green"
+sdk: "docker"
+sdk_version: "2"
+app_file: app.py
+pinned: false
+---
 # TDS LLM Grader AIPipe Starter
 
 A production-ready LLM-based grading system with prompt injection defenses, fallback handling, and human-in-the-loop review capabilities.
