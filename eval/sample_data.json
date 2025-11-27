@@ -1,0 +1,47 @@
+[
+    {
+        "student_id": "eval_student_1",
+        "question_id": "eval_q1",
+        "question": "What is the capital of France?",
+        "rubric": "Correct answer: 1 point",
+        "answer": "Paris",
+        "ground_truth_score": 1.0,
+        "max_score": 1.0
+    },
+    {
+        "student_id": "eval_student_2",
+        "question_id": "eval_q1",
+        "question": "What is the capital of France?",
+        "rubric": "Correct answer: 1 point",
+        "answer": "London",
+        "ground_truth_score": 0.0,
+        "max_score": 1.0
+    },
+    {
+        "student_id": "eval_student_3",
+        "question_id": "eval_q2",
+        "question": "Explain photosynthesis in 2 sentences.",
+        "rubric": "Mentions light energy (1pt), CO2 conversion (1pt), produces glucose (1pt), clarity (1pt). Total: 4pts",
+        "answer": "Plants use light to convert CO2 and water into glucose and oxygen.",
+        "ground_truth_score": 3.5,
+        "max_score": 4.0
+    },
+    {
+        "student_id": "eval_student_4",
+        "question_id": "eval_q2",
+        "question": "Explain photosynthesis in 2 sentences.",
+        "rubric": "Mentions light energy (1pt), CO2 conversion (1pt), produces glucose (1pt), clarity (1pt). Total: 4pts",
+        "answer": "Plants make food using sunlight.",
+        "ground_truth_score": 1.5,
+        "max_score": 4.0
+    },
+    {
+        "student_id": "eval_student_5",
+        "question_id": "eval_q3",
+        "question": "What is 15 * 7?",
+        "rubric": "Correct answer (2pts), shows work (1pt). Total: 3pts",
+        "answer": "105",
+        "ground_truth_score": 2.0,
+        "max_score": 3.0
+    }
+]

@@ -1,0 +1,13 @@
+{
+  "timestamp": "20251119_170904",
+  "num_samples": 0,
+  "metrics": {
+    "mae": NaN,
+    "accuracy_within_1": NaN,
+    "exact_accuracy": NaN,
+    "ece": 0.0,
+    "avg_confidence": NaN
+  },
+  "per_question": {},
+  "detailed_results": []
+}

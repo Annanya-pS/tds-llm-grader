@@ -1,0 +1,77 @@
+{
+  "timestamp": "20251121_204838",
+  "num_samples": 5,
+  "metrics": {
+    "mae": 1.6,
+    "accuracy_within_1": 40.0,
+    "exact_accuracy": 20.0,
+    "ece": 0.0,
+    "avg_confidence": 0.0
+  },
+  "per_question": {
+    "eval_q1": {
+      "mae": 0.5,
+      "count": 2
+    },
+    "eval_q2": {
+      "mae": 2.5,
+      "count": 2
+    },
+    "eval_q3": {
+      "mae": 2.0,
+      "count": 1
+    }
+  },
+  "detailed_results": [
+    {
+      "student_id": "eval_student_1",
+      "question_id": "eval_q1",
+      "predicted_score": 0.0,
+      "ground_truth_score": 1.0,
+      "max_score": 1.0,
+      "confidence": 0.0,
+      "needs_review": true,
+      "model": "fallback"
+    },
+    {
+      "student_id": "eval_student_2",
+      "question_id": "eval_q1",
+      "predicted_score": 0.0,
+      "ground_truth_score": 0.0,
+      "max_score": 1.0,
+      "confidence": 0.0,
+      "needs_review": true,
+      "model": "fallback"
+    },
+    {
+      "student_id": "eval_student_3",
+      "question_id": "eval_q2",
+      "predicted_score": 0.0,
+      "ground_truth_score": 3.5,
+      "max_score": 4.0,
+      "confidence": 0.0,
+      "needs_review": true,
+      "model": "fallback"
+    },
+    {
+      "student_id": "eval_student_4",
+      "question_id": "eval_q2",
+      "predicted_score": 0.0,
+      "ground_truth_score": 1.5,
+      "max_score": 4.0,
+      "confidence": 0.0,
+      "needs_review": true,
+      "model": "fallback"
+    },
+    {
+      "student_id": "eval_student_5",
+      "question_id": "eval_q3",
+      "predicted_score": 0.0,
+      "ground_truth_score": 2.0,
+      "max_score": 3.0,
+      "confidence": 0.0,
+      "needs_review": true,
+      "model": "fallback"
+    }
+  ]
+}

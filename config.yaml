@@ -1,0 +1,36 @@
+# LLM Configuration
+llm:
+  # Primary: OpenAI via OpenRouter (best for structured outputs)
+  default_model: "openai/gpt-4o-mini"  # Changed to mini for cost efficiency
+  
+  # Fallback models in order of preference (all via OpenRouter)
+  fallback_models:
+    - "openai/gpt-4o"                    # More powerful if mini fails
+    - "anthropic/claude-3.5-sonnet"      # Excellent reasoning
+    - "google/gemini-flash-1.5"          # Fast Gemini via OpenRouter
+  
+  temperature: 0.0
+  max_tokens: 2000
+  timeout: 30
+
+# Retry Configuration
+retry:
+  max_attempts: 2
+  json_enforcement_retry: true
+
+# Database Configuration
+database:
+  path: "./grader.db"
+  backup_enabled: false
+
+# Logging Configuration
+logging:
+  level: "INFO"
+  redact_secrets: true
+  log_raw_responses: false
+
+# Grading Configuration
+grading:
+  min_confidence_threshold: 0.5
+  auto_flag_low_confidence: true
+  require_rationale: true

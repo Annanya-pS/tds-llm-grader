@@ -1,0 +1,54 @@
+Grade the following student submission according to the rubric provided.
+
+QUESTION:
+{question}
+
+RUBRIC:
+{rubric}
+
+STUDENT ANSWER:
+{answer}
+
+Provide your assessment as a JSON object with this exact structure:
+{{
+  "score": <number>,
+  "max_score": <number>,
+  "breakdown": {{"criterion1": <points>, "criterion2": <points>}},
+  "feedback": "<constructive feedback>",
+  "confidence": <0.0 to 1.0>,
+  "rationale": "<your reasoning>"
+}}
+
+EXAMPLES:
+
+Example 1:
+Question: What is the capital of France?
+Rubric: Correct answer (1 point)
+Student Answer: Paris
+
+Expected JSON:
+{{
+  "score": 1,
+  "max_score": 1,
+  "breakdown": {{"correctness": 1}},
+  "feedback": "Correct! Paris is the capital of France.",
+  "confidence": 1.0,
+  "rationale": "Answer is factually correct."
+}}
+
+Example 2:
+Question: Explain photosynthesis in 2 sentences.
+Rubric: Mentions light (1pt), CO2 (1pt), glucose (1pt), clarity (1pt). Total: 4pts
+Student Answer: Plants use sunlight to make food.
+
+Expected JSON:
+{{
+  "score": 2.0,
+  "max_score": 4,
+  "breakdown": {{"light": 1, "CO2": 0, "glucose": 0.5, "clarity": 0.5}},
+  "feedback": "Good start mentioning sunlight. To improve, explicitly mention CO2 absorption and glucose production.",
+  "confidence": 0.85,
+  "rationale": "Student shows basic understanding but lacks detail on the chemical process."
+}}
+
+Now grade this submission. Output ONLY the JSON object, no other text.
