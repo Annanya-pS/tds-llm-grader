@@ -9,7 +9,6 @@ import hashlib
 from typing import Any, Dict, Optional
 from fastapi.encoders import jsonable_encoder
 
-
 from server.aipipe_client import redact_secrets
 from server.grader import grade_with_llm
 from server.schemas import GradeResponse
@@ -79,7 +78,26 @@ def _safe_redact(obj: Any) -> str:
         return s
 
 
-def _first_string_in_keys(d: Dict[str, Any], candidates):
+# Metadata and non-content keys to NEVER use for question/answer
+METADATA_KEYS = {
+    "email", "id", "uuid", "token", "secret", 
+    "meta", "auth", "headers", "identity", "user", "student_id",
+    "model_hint", "model", "model_name", "timestamp", "created_at"
+}
+
+# Nested object keys to search inside
+NESTED_CONTAINER_KEYS = {"payload", "data", "body", "input", "submission", "request", "content_wrapper"}
+
+# Priority keys for content extraction
+QUESTION_KEYS = {"question", "question_text", "prompt", "task", "q"}
+ANSWER_KEYS = {"answer", "student_answer", "response", "output", "content", "text", "submission", "result"}
+RUBRIC_KEYS = {"rubric", "grading_rubric", "criteria", "grading", "rubric_text"}
+
+
+def _first_string_in_keys(d: Dict[str, Any], candidates: set) -> Optional[str]:
+    """Extract first non-empty string from dict using candidate keys (priority order)."""
+    if not isinstance(d, dict):
+        return None
     for k in candidates:
         if k in d:
             v = d[k]
@@ -88,82 +106,76 @@ def _first_string_in_keys(d: Dict[str, Any], candidates):
     return None
 
 
-def _first_string_value_anywhere(d: Dict[str, Any]) -> Optional[str]:
-    # shallow scan for first string-ish value
-    for v in d.values():
-        if isinstance(v, str) and v.strip():
-            return v.strip()
-        # if nested dict, try one level deep
-        if isinstance(v, dict):
-            for vv in v.values():
-                if isinstance(vv, str) and vv.strip():
-                    return vv.strip()
+def _search_nested_for_field(obj: Any, field_keys: set, depth: int = 2) -> Optional[str]:
+    """
+    Recursively search inside nested objects for a field matching field_keys.
+    
+    Strategy:
+    1. Check direct keys in current dict (priority order)
+    2. Recursively search inside NESTED_CONTAINER_KEYS
+    3. Never extract from METADATA_KEYS
+    
+    Args:
+        obj: Object to search (dict)
+        field_keys: Set of acceptable key names
+        depth: Maximum recursion depth to avoid infinite loops
+    
+    Returns:
+        First matching string value or None
+    """
+    if depth <= 0 or not isinstance(obj, dict):
+        return None
+    
+    # First, check direct keys in this dict (strict priority)
+    result = _first_string_in_keys(obj, field_keys)
+    if result:
+        return result
+    
+    # Second, recursively search inside known nested containers
+    for container_key in NESTED_CONTAINER_KEYS:
+        if container_key in obj:
+            nested = obj[container_key]
+            if isinstance(nested, dict):
+                result = _search_nested_for_field(nested, field_keys, depth - 1)
+                if result:
+                    return result
+    
     return None
 
 
-@app.post("/grade")
-async def grade_submission_freeform(request: Request):
+def _extract_grading_fields(payload: Dict[str, Any]) -> tuple[Optional[str], Optional[str], Optional[str], Optional[str]]:
     """
-    Permissive /grade endpoint: accept any JSON payload (IITM orchestrator formats).
-    Extract question, rubric, answer, student_id; call internal grader.
-    Never raises 400 for missing fields; always returns JSON. Logs payload with redaction.
+    Extract question, answer, rubric, and student_id from payload.
+    
+    Strategy:
+    1. Search inside nested containers (payload, data, body, input, etc.) first
+    2. Fall back to top-level if not found
+    3. Use priority key sets (QUESTION_KEYS, ANSWER_KEYS, RUBRIC_KEYS)
+    4. Never extract metadata keys (email, id, uuid, etc.) as question/answer
+    5. Apply sensible defaults (rubric, student_id)
+    
+    Returns:
+        Tuple of (question, answer, rubric, student_id) — may include None values
     """
-    try:
-        payload = await request.json()
-    except Exception:
-        # Couldn't parse JSON body at all — capture raw bytes as string
-        raw = (await request.body()).decode("utf-8", errors="replace")
-        logger.warning("Received non-JSON /grade payload (redacted): %s", _safe_redact(raw))
-        return JSONResponse(
-            status_code=200,
-            content={"error": "Unable to extract grading fields", "received": raw}
-        )
-
-    # Safe logging
-    try:
-        logger.info("Received /grade payload (redacted): %s", _safe_redact(payload))
-    except Exception:
-        logger.info("Received /grade payload (unserializable)")
-
-    if not isinstance(payload, dict):
-        # If payload is not an object, wrap it and return error
-        logger.warning("Non-object JSON received at /grade")
-        return JSONResponse(
-            status_code=200,
-            content={"error": "Unable to extract grading fields", "received": payload}
-        )
-
-    # 1) Extract question
     question = None
-    question_candidates = ["question", "prompt", "q", "task", "question_text"]
-    question = _first_string_in_keys(payload, question_candidates) or _first_string_value_anywhere(payload)
-
-    # 2) Extract rubric (default fallback)
-    rubric = None
-    rubric_candidates = ["rubric", "criteria", "grading_rubric", "grading"]
-    rubric = _first_string_in_keys(payload, rubric_candidates)
-    if not rubric:
-        rubric = "Grade based on correctness and clarity"
-
-    # 3) Extract answer (direct keys or typical fields)
     answer = None
-    answer_candidates = ["answer", "response", "output", "content", "text", "submission", "student_answer", "result"]
-    answer = _first_string_in_keys(payload, answer_candidates)
-    if not answer:
-        # fallback: first top-level string value again (if used for question, avoid double use)
-        # prefer keys that are not question
-        for k, v in payload.items():
-            if k.lower() in (qc.lower() for qc in question_candidates):
-                continue
-            if isinstance(v, str) and v.strip():
-                answer = v.strip()
-                break
-        # one-level nested search
-    if not answer:
-        answer = _first_string_value_anywhere(payload)
-
-    # 4) student_id: email preferred, else student_id or fallback
+    rubric = None
     student_id = None
+    
+    # Step 1: Search nested containers first (depth 2)
+    question = _search_nested_for_field(payload, QUESTION_KEYS, depth=2)
+    answer = _search_nested_for_field(payload, ANSWER_KEYS, depth=2)
+    rubric = _search_nested_for_field(payload, RUBRIC_KEYS, depth=2)
+    
+    # Step 2: If not found in nested, try top-level only
+    if not question:
+        question = _first_string_in_keys(payload, QUESTION_KEYS)
+    if not answer:
+        answer = _first_string_in_keys(payload, ANSWER_KEYS)
+    if not rubric:
+        rubric = _first_string_in_keys(payload, RUBRIC_KEYS)
+    
+    # Step 3: Extract student_id (never from question/answer fields)
     if "email" in payload and isinstance(payload["email"], str) and payload["email"].strip():
         student_id = payload["email"].strip().lower()
     elif "student_id" in payload and isinstance(payload["student_id"], str) and payload["student_id"].strip():
@@ -172,31 +184,84 @@ async def grade_submission_freeform(request: Request):
         student_id = payload["student"].strip()
     else:
         student_id = "iitm_auto"
+    
+    # Step 4: Default rubric if not found
+    if not rubric:
+        rubric = "Grade based on correctness and clarity"
+    
+    return question, answer, rubric, student_id
 
-    # 5) question_id: deterministic hash of question if present, else hash of payload
-    if question and isinstance(question, str):
+
+@app.post("/grade")
+async def grade_submission_freeform(request: Request):
+    """
+    Permissive /grade endpoint: accept any JSON payload (IITM orchestrator formats).
+    Extract question, rubric, answer, student_id; call internal grader.
+    
+    NEW: Uses nested-first extraction logic. Never raises 400; always returns JSON.
+    Logs payload with redaction. Never extracts metadata (email, id, uuid) as content.
+    """
+    try:
+        payload = await request.json()
+    except Exception:
+        # Couldn't parse JSON body at all
+        raw = (await request.body()).decode("utf-8", errors="replace")
+        logger.warning("Received non-JSON /grade payload")
+        return JSONResponse(
+            status_code=200,
+            content={"error": "Unable to extract grading fields"}
+        )
+
+    # Safe logging (redact before logging)
+    try:
+        logger.info("Received /grade payload (redacted): %s", _safe_redact(payload))
+    except Exception:
+        logger.info("Received /grade payload (unable to log safely)")
+
+    if not isinstance(payload, dict):
+        logger.warning("Non-object JSON received at /grade")
+        return JSONResponse(
+            status_code=200,
+            content={"error": "Unable to extract grading fields"}
+        )
+
+    # Extract grading fields using improved nested-first logic
+    question, answer, rubric, student_id = _extract_grading_fields(payload)
+
+    # Validate that we have minimum required fields
+    if not question or not answer:
+        logger.warning("Could not extract required grading fields (question or answer missing)")
+        return JSONResponse(
+            status_code=200,
+            content={"error": "Unable to extract grading fields"}
+        )
+
+    # Generate deterministic question_id (hash of question)
+    try:
         question_hash = hashlib.sha256(question.encode("utf-8")).hexdigest()
-    else:
-        # fallback: hash whole payload
+    except Exception:
         try:
             question_hash = hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode("utf-8")).hexdigest()
         except Exception:
             question_hash = hashlib.sha256(str(payload).encode("utf-8")).hexdigest()
 
-    # 6) model_hint if present
+    # Extract model_hint if present (try nested first, then top-level)
     model_hint = None
-    for k in ("model_hint", "model", "model_name"):
-        if k in payload and isinstance(payload[k], str) and payload[k].strip():
-            model_hint = payload[k].strip()
-            break
-
-    # Required extraction check: at minimum we need question and answer to grade automatically
-    if not question or not answer:
-        logger.warning("Could not extract required grading fields from payload (redacted): %s", _safe_redact(payload))
-        return JSONResponse(
-            status_code=200,
-            content={"error": "Unable to extract grading fields", "received": payload}
-        )
+    for container_key in NESTED_CONTAINER_KEYS:
+        if container_key in payload and isinstance(payload[container_key], dict):
+            for k in ("model_hint", "model", "model_name"):
+                if k in payload[container_key] and isinstance(payload[container_key][k], str):
+                    model_hint = payload[container_key][k].strip()
+                    if model_hint:
+                        break
+            if model_hint:
+                break
+    # Also check top-level
+    if not model_hint:
+        for k in ("model_hint", "model", "model_name"):
+            if k in payload and isinstance(payload[k], str) and payload[k].strip():
+                model_hint = payload[k].strip()
+                break
 
     # Call internal grader
     try:
@@ -209,7 +274,7 @@ async def grade_submission_freeform(request: Request):
             model_hint=model_hint
         )
 
-        # Ensure pydantic model -> dict for JSON serialization
+        # Serialize pydantic model to dict
         out = jsonable_encoder(grade_response)
         return JSONResponse(status_code=200, content=out)
 
@@ -217,14 +282,10 @@ async def grade_submission_freeform(request: Request):
         # Never leak secrets or system prompt; redact before logging
         red = _safe_redact(str(e))
         logger.error("Error during grading (redacted): %s", red)
-        # Return a safe, informative JSON payload (always JSON, never 500/400)
+        # Return safe JSON (never 500/400; always valid JSON response)
         return JSONResponse(
             status_code=200,
-            content={
-                "error": "Grading invocation failed",
-                "detail": str(e),
-                "received": payload
-            }
+            content={"error": "Unable to extract grading fields"}
         )
 
 
