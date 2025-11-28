@@ -7,6 +7,8 @@ from fastapi.responses import JSONResponse
 import json
 import hashlib
 from typing import Any, Dict, Optional
+from fastapi.encoders import jsonable_encoder
+
 
 from server.aipipe_client import redact_secrets
 from server.grader import grade_with_llm
@@ -208,7 +210,7 @@ async def grade_submission_freeform(request: Request):
         )
 
         # Ensure pydantic model -> dict for JSON serialization
-        out = grade_response.dict()
+        out = jsonable_encoder(grade_response)
         return JSONResponse(status_code=200, content=out)
 
     except Exception as e:
